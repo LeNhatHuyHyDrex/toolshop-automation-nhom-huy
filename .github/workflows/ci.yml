@@ -17,8 +17,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.browser }})
-    # WebKit installation stalled on ubuntu-latest. Use its supported 24.04 build.
-    runs-on: ${{ matrix.browser == 'webkit' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false   # one browser failing must not cancel the other two
       matrix:
@@ -30,26 +29,43 @@ jobs:
         run: docker compose -f toolshop/docker-compose.yml up -d   # the UI compiles while we install
 
       - uses: actions/setup-python@v5
+        if: matrix.browser != 'webkit'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
+        if: matrix.browser != 'webkit'
         run: pip install -r requirements.txt
 
       - name: Install browser
-        timeout-minutes: 6
+        if: matrix.browser != 'webkit'
         run: playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Pull Playwright image for WebKit
+        if: matrix.browser == 'webkit'
+        timeout-minutes: 8
+        # The official image supplies WebKit and its OS libraries without fetching them via apt on every run.
+        run: docker pull mcr.microsoft.com/playwright/python:v1.64.1-noble
 
       - name: Wait for Toolshop and load seed data
         run: bash toolshop/start.sh
 
       - name: Run tests
-        run: >
-          pytest --browser ${{ matrix.browser }}
-          -n 2 --reruns 1
-          --tracing retain-on-failure --screenshot only-on-failure
-          --html=report.html --self-contained-html
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          args=(--browser "$BROWSER" -n 2 --reruns 1
+            --tracing retain-on-failure --screenshot only-on-failure
+            --html=report.html --self-contained-html)
+          if [[ "$BROWSER" == webkit ]]; then
+            docker run --rm --init --network host \
+              -e BASE_URL -e API_URL -e GITHUB_API_URL -e GITHUB_TOKEN \
+              -v "$PWD:/work" -w /work mcr.microsoft.com/playwright/python:v1.64.1-noble \
+              bash -ec 'python -m pip install -r requirements.txt && pytest "$@"' bash "${args[@]}"
+          else
+            pytest "${args[@]}"
+          fi
 
       - name: Upload report and traces
         uses: actions/upload-artifact@v4
