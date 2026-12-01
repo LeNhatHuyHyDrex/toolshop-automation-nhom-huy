@@ -9,7 +9,6 @@
 Run:  pytest -m regression -v
 """
 import re
-from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -26,7 +25,7 @@ from pages.login_page import LoginPage
 def test_catalog_has_next_page_when_more_products_exist(page, api):
     """Goal: allow customers to reach later catalogue pages.
     Precondition: the catalogue has more items than fit on the first page.
-    Expected: the first page displays products and an enabled next-page control.
+    Expected: Next loads page 2 and the grid shows its products.
     """
     response = api.get("/products", params={"page": 1})
     assert response.ok, response.text()
@@ -37,7 +36,12 @@ def test_catalog_has_next_page_when_more_products_exist(page, api):
     home = HomePage(page).open()
     expect(home.product_names.first).to_be_visible()
     expect(home.pagination_next).to_be_visible()
-    expect(home.pagination_next).to_be_enabled()
+    with page.expect_response(PRODUCT_LIST) as next_page:
+        home.pagination_next.click()
+    assert next_page.value.ok, next_page.value.status
+    catalogue = next_page.value.json()
+    assert catalogue["current_page"] == 2, catalogue["current_page"]
+    expect(home.product_names).to_have_text([item["name"] for item in catalogue["data"]])
 
 
 @pytest.mark.regression
@@ -75,7 +79,7 @@ def test_search_unknown_keyword_shows_no_results_message(page):
     Precondition: none.
     Expected: message 'There are no products found.' is shown and 0 products displayed."""
     home = HomePage(page).open().search("zzz-no-such-tool")
-    expect(home.search_completed).to_be_visible()
+    expect(home.search_result_count).to_have_text("0 products found for 'zzz-no-such-tool'")
     expect(home.no_results).to_have_text("There are no products found.")
     expect(home.product_names).to_have_count(0)
 
@@ -193,12 +197,10 @@ def test_account_page_logged_in_shows_user_profile(logged_in_page):
 
 @pytest.mark.regression
 @pytest.mark.ui
-def test_contact_attachment_empty_file_submits_successfully(page, tmp_path, base_url):
+def test_contact_attachment_empty_file_submits_successfully(private_toolshop, page, tmp_path):
     """Goal: contact form accepts zero-byte file attachment and submits successfully.
     Precondition: a private local Toolshop and a 0-byte temporary file.
     Expected: contact form submission succeeds with confirmation message."""
-    if urlsplit(base_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
-        pytest.skip("Real contact submissions require a private local Toolshop")
     empty_file = tmp_path / "empty_doc.txt"
     empty_file.write_text("", encoding="utf-8")
     contact = (

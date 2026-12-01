@@ -11,6 +11,7 @@ import secrets
 import string
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import APIRequestContext, Playwright, expect
@@ -47,6 +48,14 @@ def base_url() -> str:
 @pytest.fixture(scope="session")
 def api_url() -> str:
     return _require_env("API_URL")
+
+
+@pytest.fixture
+def private_toolshop(base_url: str, api_url: str):
+    """Restrict contact submissions to a private loopback instance."""
+    for url in (base_url, api_url):
+        if urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
+            pytest.skip("Contact submissions require a private local Toolshop")
 
 
 @pytest.fixture(scope="session", autouse=True)
