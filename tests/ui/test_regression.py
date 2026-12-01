@@ -8,16 +8,50 @@
 
 Run:  pytest -m regression -v
 """
+import re
+from urllib.parse import urlsplit
+
 import pytest
 from playwright.sync_api import expect
 
 from pages.account_page import AccountPage
 from pages.contact_page import ContactPage
-from pages.home_page import HomePage
+from pages.home_page import PRODUCT_LIST, HomePage
 from pages.login_page import LoginPage
 
 
 # ---------------------------------------------------------------- Group 1: Catalog & Search
+@pytest.mark.regression
+@pytest.mark.ui
+def test_catalog_has_next_page_when_more_products_exist(page, api):
+    """Goal: allow customers to reach later catalogue pages.
+    Precondition: the catalogue has more items than fit on the first page.
+    Expected: the first page displays products and an enabled next-page control.
+    """
+    response = api.get("/products", params={"page": 1})
+    assert response.ok, response.text()
+    metadata = response.json()
+    if metadata["total"] <= metadata["per_page"]:
+        pytest.skip("The catalogue fits on one page")
+
+    home = HomePage(page).open()
+    expect(home.product_names.first).to_be_visible()
+    expect(home.pagination_next).to_be_visible()
+    expect(home.pagination_next).to_be_enabled()
+
+
+@pytest.mark.regression
+@pytest.mark.ui
+def test_home_has_contact_and_search_labels(page):
+    """Goal: identify the contact and search controls.
+    Precondition: the home page is loaded.
+    Expected: the contact link says Contact and the search button says Search.
+    """
+    home = HomePage(page).open()
+    expect(home.nav_contact).to_have_text("Contact")
+    expect(home.search_button).to_have_text("Search")
+
+
 @pytest.mark.regression
 @pytest.mark.ui
 @pytest.mark.parametrize("order", ["price,asc", "price,desc"])
@@ -25,7 +59,9 @@ def test_regression_sort_by_price_orders_products(page, order):
     """Goal: sorting by price orders the product grid.
     Precondition: none.
     Expected: prices on the first page are sorted in the chosen direction."""
-    home = HomePage(page).open().sort_by(order)
+    home = HomePage(page).open()
+    with page.expect_response(PRODUCT_LIST):
+        home.sort_by(order)
     expect(home.sorting_completed).to_be_visible()
     prices = home.prices()
     assert prices, "no prices on the first page"
@@ -63,15 +99,21 @@ def test_filter_by_category_shows_matching_products(page):
 def test_filter_by_price_slider_adjusts_range(page):
     """Goal: price slider adjusts the maximum price filter.
     Precondition: none.
-    Expected: slider aria-valuenow is reduced after pressing ArrowLeft."""
+    Expected: after lowering the slider, the refreshed grid only shows prices within the new range."""
     home = HomePage(page).open()
     expect(home.slider_max).to_be_visible()
     initial_val = int(home.slider_max.get_attribute("aria-valuenow"))
-    home.slider_max.focus()
-    home.slider_max.press("ArrowLeft")
-    home.slider_max.press("ArrowLeft")
-    new_val = int(home.slider_max.get_attribute("aria-valuenow"))
-    assert new_val < initial_val
+    for _ in range(4):
+        with page.expect_response(PRODUCT_LIST) as filtered:
+            home.slider_max.press("PageDown")
+    max_price = int(home.slider_max.get_attribute("aria-valuenow"))
+    assert max_price < initial_val
+    assert filtered.value.ok, filtered.value.status
+    expected_names = [item["name"] for item in filtered.value.json()["data"]]
+    assert expected_names, "price filter returned no products"
+    expect(home.product_names).to_have_text(expected_names)
+    prices = home.prices()
+    assert prices and all(price <= max_price for price in prices), (max_price, prices)
 
 
 # ---------------------------------------------------------------- Group 3: Product Details
@@ -100,10 +142,11 @@ def test_cart_line_price_equals_unit_price_times_quantity(page):
     product.add_to_cart(quantity=2)
     expect(product.cart_quantity).to_have_text("2")
     cart = product.go_to_cart()
-    expect(cart.line_prices.first).to_be_visible()
+    expect(cart.product_titles).to_have_text(["Claw Hammer"])
+    expect(cart.quantities.first).to_have_value("2")
     line_prices = cart.line_totals()
-    assert line_prices[0] == pytest.approx(unit_price * 2)
-    assert cart.total_value() == pytest.approx(sum(line_prices))
+    assert line_prices == [pytest.approx(unit_price * 2)], (unit_price, line_prices)
+    assert cart.total_value() == pytest.approx(unit_price * 2)
 
 
 @pytest.mark.regression
@@ -131,8 +174,9 @@ def test_login_empty_form_shows_required_errors(page):
     Expected: 'Email is required' and 'Password is required' error messages appear."""
     login = LoginPage(page).open()
     login.submit_button.click()
-    expect(login.email_error).to_contain_text("Email is required")
-    expect(login.password_error).to_contain_text("Password is required")
+    expect(page).to_have_url(re.compile(r"/auth/login$"))
+    expect(login.email_error).to_have_text("Email is required")
+    expect(login.password_error).to_have_text("Password is required")
 
 
 # ---------------------------------------------------------------- Group 6: Contact & Account
@@ -149,10 +193,12 @@ def test_account_page_logged_in_shows_user_profile(logged_in_page):
 
 @pytest.mark.regression
 @pytest.mark.ui
-def test_contact_attachment_empty_file_submits_successfully(page, tmp_path):
+def test_contact_attachment_empty_file_submits_successfully(page, tmp_path, base_url):
     """Goal: contact form accepts zero-byte file attachment and submits successfully.
-    Precondition: a 0-byte temporary file exists.
+    Precondition: a private local Toolshop and a 0-byte temporary file.
     Expected: contact form submission succeeds with confirmation message."""
+    if urlsplit(base_url).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        pytest.skip("Real contact submissions require a private local Toolshop")
     empty_file = tmp_path / "empty_doc.txt"
     empty_file.write_text("", encoding="utf-8")
     contact = (
