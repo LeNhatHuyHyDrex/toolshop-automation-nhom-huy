@@ -29,25 +29,43 @@ jobs:
         run: docker compose -f toolshop/docker-compose.yml up -d   # the UI compiles while we install
 
       - uses: actions/setup-python@v5
+        if: matrix.browser != 'webkit'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
+        if: matrix.browser != 'webkit'
         run: pip install -r requirements.txt
 
       - name: Install browser
+        if: matrix.browser != 'webkit'
         run: playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Pull Playwright image for WebKit
+        if: matrix.browser == 'webkit'
+        timeout-minutes: 8
+        # The official image supplies WebKit and its OS libraries without fetching them via apt on every run.
+        run: docker pull mcr.microsoft.com/playwright/python:v1.64.1-noble
 
       - name: Wait for Toolshop and load seed data
         run: bash toolshop/start.sh
 
       - name: Run tests
-        run: >
-          pytest --browser ${{ matrix.browser }}
-          -n 2 --reruns 1
-          --tracing retain-on-failure --screenshot only-on-failure
-          --html=report.html --self-contained-html
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          args=(--browser "$BROWSER" -n 2 --reruns 1
+            --tracing retain-on-failure --screenshot only-on-failure
+            --html=report.html --self-contained-html)
+          if [[ "$BROWSER" == webkit ]]; then
+            docker run --rm --init --network host \
+              -e BASE_URL -e API_URL -e GITHUB_API_URL -e GITHUB_TOKEN \
+              -v "$PWD:/work" -w /work mcr.microsoft.com/playwright/python:v1.64.1-noble \
+              bash -ec 'python -m pip install -r requirements.txt && pytest "$@"' bash "${args[@]}"
+          else
+            pytest "${args[@]}"
+          fi
 
       - name: Upload report and traces
         uses: actions/upload-artifact@v4
@@ -56,5 +74,48 @@ jobs:
           name: report-${{ matrix.browser }}
           path: |
             report.html
+            test-results/
+          retention-days: 7
+
+  buggy:
+    name: regression on BUGGY (expected to fail)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      SPRINT: sprint5-with-bugs
+      ROUTE_PREFIX: '/#'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Toolshop containers
+        run: docker compose -f toolshop/docker-compose.yml up -d
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install browser
+        run: playwright install --with-deps chromium
+
+      - name: Wait for Toolshop and load seed data
+        run: bash toolshop/start.sh
+
+      - name: Run the unchanged suite against BUGGY
+        run: >-
+          pytest --browser chromium -n 2
+          --tracing retain-on-failure --screenshot only-on-failure
+          --html=report-buggy.html --self-contained-html
+
+      - name: Upload BUGGY evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-buggy
+          path: |
+            report-buggy.html
             test-results/
           retention-days: 7

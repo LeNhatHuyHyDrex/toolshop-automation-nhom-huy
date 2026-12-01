@@ -41,6 +41,9 @@ def test_smoke_add_claw_hammer_quantity_three_updates_cart_badge(page):
     product = HomePage(page).open().open_product("Claw Hammer")
     expect(product.name).to_contain_text("Claw Hammer")
     product.add_to_cart(quantity=3)
+    alert = product.toast.first
+    expect(alert).to_be_visible()
+    assert alert.inner_text() == "Product added to shopping cart."
     expect(product.cart_quantity).to_have_text("3")
 
 
