@@ -148,6 +148,7 @@ def test_cart_line_price_equals_unit_price_times_quantity(page):
     cart = product.go_to_cart()
     expect(cart.product_titles).to_have_text(["Claw Hammer"])
     expect(cart.quantities.first).to_have_value("2")
+    expect(cart.line_prices.first).to_be_visible()
     line_prices = cart.line_totals()
     assert line_prices == [pytest.approx(unit_price * 2)], (unit_price, line_prices)
     assert cart.total_value() == pytest.approx(unit_price * 2)

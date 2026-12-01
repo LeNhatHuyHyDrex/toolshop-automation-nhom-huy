@@ -17,7 +17,8 @@ env:
 jobs:
   test:
     name: test (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    # WebKit installation stalled on ubuntu-latest. Use its supported 24.04 build.
+    runs-on: ${{ matrix.browser == 'webkit' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false   # one browser failing must not cancel the other two
       matrix:
@@ -37,6 +38,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Install browser
+        timeout-minutes: 6
         run: playwright install --with-deps ${{ matrix.browser }}
 
       - name: Wait for Toolshop and load seed data
