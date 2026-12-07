@@ -1,106 +1,190 @@
-# Báo cáo lỗi Toolshop BUGGY
+# BUG_REPORT - Toolshop BUGGY
 
-Đối chiếu Chromium trên PROD và BUGGY ngày 01/12/2026 (giờ Việt Nam). Các bước dưới đây dùng [BUGGY công khai](https://with-bugs.practicesoftwaretesting.com/#/), giao diện tiếng Anh và phiên trình duyệt mới. Các lệnh chạy lại nằm trong [README](../README.md#chạy-prod-và-buggy).
+Một lỗi được tính khi: test **xanh trên PROD**, **đỏ trên BUGGY**, có bằng chứng (ảnh hoặc trace), và nhóm nói được mong đợi gì, thực tế ra sao. Nhiều test đỏ vì cùng một lỗi chỉ tính **1 lỗi**.
 
-GitHub Actions lưu báo cáo và trace trong artifact `report-buggy`. [Lượt CI dùng để lấy bằng chứng API](https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy/actions/runs/46686270356). Ảnh UI chụp trên bản BUGGY công khai. Artifact được giữ 7 ngày.
+**Lượt chạy:** chạy nguyên bộ test, không sửa test, chỉ đổi 3 biến môi trường. Ngày 07/12/2026, Chromium, máy cá nhân.
 
-Lượt chạy công khai liên quan đến commit `df3dae9`. PROD có **36 passed, 2 skipped**. BUGGY có **21 passed, 14 failed, 2 skipped, 1 error**. Hai ca đính kèm được dành cho Docker riêng. Bảng dưới tính theo lỗi độc lập.
+```powershell
+$env:BASE_URL="https://with-bugs.practicesoftwaretesting.com"
+$env:API_URL="https://api-with-bugs.practicesoftwaretesting.com"
+$env:ROUTE_PREFIX="/#"
+pytest -n 4 --tracing retain-on-failure --screenshot only-on-failure --html=report-buggy.html --self-contained-html
+```
 
-| Mã | Chức năng | Hiện tượng | Mức độ |
-|---|---|---|---|
-| BUG-001 | Thêm giỏ | Thêm thành công nhưng toast báo lỗi | Trung bình |
-| BUG-002 | Giá trong giỏ | Thành tiền của dòng hàng bằng $0.00 | Cao |
-| BUG-003 | Tìm kiếm trống | Thiếu thông báo trạng thái rỗng trong lưới | Thấp |
-| BUG-004 | Đăng nhập | Gửi form trống hiện lỗi thông tin đăng nhập thay cho lỗi bắt buộc | Trung bình |
-| BUG-005 | Nhãn giao diện | Nhãn Contact và Search sai chính tả | Thấp |
-| BUG-006 | API tìm kiếm | Tìm `wrench` trả về cả cưa và tua vít | Trung bình |
-| BUG-007 | Bộ lọc giá | Chọn tối đa $20 vẫn thấy sản phẩm $48.41 | Trung bình |
-
-## BUG-001 – Thêm vào giỏ thành công nhưng toast báo lỗi
-
-1. Mở **Claw Hammer** từ trang chủ với giỏ trống.
-2. Nhập số lượng **3**, bấm **Add to cart** và quan sát thông báo ngay sau khi bấm.
-3. Kiểm tra huy hiệu giỏ.
-
-- **Mong đợi:** `Product added to shopping cart.` và huy hiệu **3**.
-- **Thực tế:** `Oeps, something went wrong.` dù huy hiệu lên **3**. Người mua có thể bấm thêm lần nữa vì tưởng thao tác thất bại.
-- **Test:** `tests/ui/test_smoke.py::test_smoke_add_claw_hammer_quantity_three_updates_cart_badge`.
-- **Bằng chứng:** [Ảnh BUG-001](screenshots/BUG-001.png). Xem trace của test smoke trong `report-buggy`.
-
-## BUG-002 – Thành tiền dòng hàng hiển thị $0.00
-
-1. Mở **Claw Hammer**, ghi đơn giá **$11.48** trên BUGGY.
-2. Thêm **2** chiếc rồi mở giỏ hàng.
-3. So sánh cột **Total** của dòng hàng với đơn giá × số lượng.
-
-- **Mong đợi:** Dòng có số lượng **2** và thành tiền **$22.96**. Tổng giỏ một dòng cũng là **$22.96**.
-- **Thực tế:** Dòng có số lượng **2**, đơn giá **$11.48**, thành tiền **$0.00**, trong khi tổng cuối bảng là **$22.96**.
-- **Test:** `tests/ui/test_regression.py::test_cart_line_price_equals_unit_price_times_quantity`.
-- **Bằng chứng:** [Ảnh BUG-002](screenshots/BUG-002.png). Hai dữ liệu BDD trong `tests/bdd/test_cart_bdd.py` cùng phát hiện sai thành tiền và được tính chung.
-
-## BUG-003 – Lưới trống thiếu thông báo khi không tìm thấy sản phẩm
-
-1. Trên trang chủ, nhập `zzz-no-such-tool` vào ô tìm kiếm.
-2. Bấm nút tìm kiếm và đợi bộ đếm hiện **0**.
-3. Quan sát vùng hiển thị danh sách.
-
-- **Mong đợi:** Bộ đếm báo 0, vùng danh sách hiện `There are no products found.` như trên PROD.
-- **Thực tế:** Dòng `0 products found for 'zzz-no-such-tool'` có xuất hiện, vùng danh sách để trống và thiếu thông báo trên. Đây là tiêu chí trạng thái rỗng B4.4c.
-- **Test:** `tests/ui/test_regression.py::test_search_unknown_keyword_shows_no_results_message`.
-- **Bằng chứng:** [Ảnh BUG-003](screenshots/BUG-003.png). `tests/ui/test_network.py::test_home_with_empty_product_list_shows_no_results` cũng phát hiện trạng thái rỗng bị thiếu với dữ liệu giả lập. Hai ca tính chung.
-
-## BUG-004 – Form đăng nhập trống hiện sai thông báo
-
-1. Bấm **Sign in** để mở trang Login.
-2. Giữ cả email và mật khẩu trống.
-3. Bấm **Login** và đọc lỗi dưới form.
-
-- **Mong đợi:** Ở lại Login, hiện `Email is required` và `Password is required` cạnh trường tương ứng.
-- **Thực tế:** Ở lại Login, hiện một lỗi chung `Invalid email or password`. Hai trường thiếu thông báo bắt buộc.
-- **Test:** `tests/ui/test_regression.py::test_login_empty_form_shows_required_errors`.
-- **Bằng chứng:** [Ảnh BUG-004](screenshots/BUG-004.png). Xem trace của test tương ứng trong `report-buggy`.
-
-## BUG-005 – Nhãn Contact và Search sai chính tả
-
-1. Mở trang chủ, giữ ngôn ngữ mặc định tiếng Anh.
-2. Đọc tên liên kết liên hệ trên thanh điều hướng và nhãn nút cạnh ô tìm kiếm.
-
-- **Mong đợi:** `Contact` và `Search`.
-- **Thực tế:** `Contakt` và `Serch`. Test dừng ở nhãn Contact. Ảnh hiển thị cả hai nhãn.
-- **Test:** `tests/ui/test_regression.py::test_home_has_contact_and_search_labels`.
-- **Bằng chứng:** [Ảnh BUG-005](screenshots/BUG-005.png). Hai nhãn được tính chung theo bài B4.4e.
-
-## BUG-006 – API trả sản phẩm không khớp tên tìm kiếm
-
-1. Mở phản hồi API của BUGGY với từ khóa `wrench`.
-2. Trong JSON, xem trường `name` của từng phần tử `data`.
-3. So với phản hồi PROD cho cùng từ khóa.
-
-- **Mong đợi:** HTTP 200 và có sản phẩm với tên chứa `wrench` theo hợp đồng kiểm thử B4.4g.
-- **Thực tế:** HTTP 200, trả `Adjustable Wrench`, `Angled Spanner`, `Phillips Screwdriver`, `Circular Saw`. Ba tên sau không chứa `wrench`.
-- **Test:** `tests/api/test_products_api.py::test_search_api_returns_only_matching_names[wrench]`.
-- **Bằng chứng:** [Ảnh trích dòng assertion từ report-buggy.html](screenshots/BUG-006.png). Ca API chạy qua APIRequestContext nên không có ảnh giao diện từ pytest-playwright.
-- **Đối chiếu trực tiếp:** [Phản hồi BUGGY](https://api-with-bugs.practicesoftwaretesting.com/products/search?q=wrench) · [Phản hồi PROD](https://api.practicesoftwaretesting.com/products/search?q=wrench)
-
-## BUG-007 – Lọc tối đa $20 vẫn hiện sản phẩm đắt hơn
-
-1. Mở trang chủ. Tập trung vào đầu kéo bên phải của **Price Range**.
-2. Bấm **Page Down** bốn lần để hạ giới hạn từ **100** xuống **20**. Đợi danh sách cập nhật sau từng lần.
-3. Đọc giá **Bolt Cutters** trong danh sách.
-
-- **Mong đợi:** Tất cả giá được hiển thị không vượt quá **$20**.
-- **Thực tế:** Đầu kéo hiển thị **20** và phản hồi danh mục đã cập nhật, nhưng **Bolt Cutters** vẫn xuất hiện với giá **$48.41**.
-- **Test:** `tests/ui/test_regression.py::test_filter_by_price_slider_adjusts_range`.
-- **Bằng chứng:** [Ảnh BUG-007](screenshots/BUG-007.png). Trace cho thấy Playwright chờ từng phản hồi và chờ lưới khớp danh sách trả về trước khi so giá.
-
-## Không tính vào bảy mục trên
-
-| Ca kiểm thử hoặc chênh lệch | Quan sát và phân loại |
+| Môi trường | Kết quả |
 |---|---|
-| `test_catalog_has_next_page_when_more_products_exist` | Bản BUGGY dùng một liên kết Next khác cấu trúc DOM. Sau khi thêm locator tương thích, bản công khai tải được trang 2. Không tính lỗi chỉ vì thiếu `data-test`. |
-| `test_cart_add_product_quantity_two_is_stored` | API BUGGY trả 404 với POST /carts. Tài liệu lớp xếp khác biệt endpoint này vào nhóm khác phiên bản. |
-| `test_account_page_logged_in_shows_user_profile` | Bản BUGGY về màn hình Login khi mở Account với storage state dùng lại. Cần đánh giá cách lưu phiên của bản cũ trước khi quy lỗi. |
-| `test_regression_cart_continue_shopping_returns_to_home` | Chưa xác minh hành vi và locator tương đương giữa hai phiên bản. Mới quan sát thấy locator timeout. |
-| `test_contact_attachment_empty_file_submits_successfully` | Job Docker BUGGY dừng ở lỗi Subject, chưa đi đến bước xác minh tệp. Ca gửi form chỉ thực hiện trên Toolshop riêng. |
-| `test_register_leaked_password_is_rejected`, `test_register_response_does_not_expose_password` | Hai kiểm tra hợp đồng API hiện có đỏ trên BUGGY. Báo cáo này chỉ tính các ca đã chọn có bước tái hiện nghiệp vụ và ảnh đi kèm. |
-| Số sản phẩm, ID, giá seed, hash routes và dạng dữ liệu địa chỉ | Hai bản có khác biệt dữ liệu và cấu trúc. Các phép kiểm tra nghiệp vụ lấy giá hoặc metadata từ chính môi trường đang chạy. |
+| PROD (`https://www.practicesoftwaretesting.com`) | **39 passed** |
+| BUGGY (`https://with-bugs.practicesoftwaretesting.com`) | **15 failed, 23 passed, 1 error** |
+
+Trên CI, job `regression on BUGGY (expected to fail)` chạy cùng bộ test trên Toolshop BUGGY dựng bằng Docker và lưu báo cáo, ảnh, trace trong artifact **`report-buggy`** (tab Actions → lượt chạy → Artifacts).
+
+16 test đỏ/lỗi được phân loại thành **9 lỗi thật** (bảng dưới) và 4 trường hợp **không tính** (cuối file).
+
+| Mã | Chức năng | Tiêu đề | Mức độ | Test phát hiện |
+|---|---|---|---|---|
+| BUG-001 | Chi tiết sản phẩm | Thêm vào giỏ thành công nhưng thông báo "Oeps, something went wrong." | Trung bình | `test_product_add_to_cart_shows_success_message` |
+| BUG-002 | Giỏ hàng | Tiền của dòng hàng hiện `$00.00` | Cao | `test_cart_line_price_equals_unit_price_times_quantity` |
+| BUG-003 | Tìm kiếm | Không có kết quả nhưng thiếu câu "There are no products found." | Thấp | `test_search_unknown_keyword_shows_no_results_message` |
+| BUG-004 | Đăng nhập | Form trống báo "Invalid email or password" thay vì lỗi bắt buộc từng ô | Trung bình | `test_login_empty_form_shows_required_errors` |
+| BUG-005 | Điều hướng | Nhãn sai chính tả: "Contakt", "Serch" | Thấp | `test_header_labels_are_spelled_correctly` |
+| BUG-006 | API tìm kiếm | Tìm `wrench` trả về cả cưa, tua vít | Trung bình | `test_search_api_returns_only_matching_names[wrench]` |
+| BUG-007 | Bộ lọc giá | Kéo giá tối đa về 20 vẫn hiện sản phẩm $48.41 | Trung bình | `test_price_slider_max_20_shows_only_products_up_to_20` |
+| BUG-008 | API đăng ký | Phản hồi đăng ký trả về trường `password` (mật khẩu đã băm) | Cao | `test_register_response_does_not_expose_password` |
+| BUG-009 | Liên hệ | Đã chọn Subject vẫn báo "Subject is required", không gửi được form | Cao | `test_contact_attachment_with_content_is_rejected` |
+
+---
+
+## BUG-001 - Thêm vào giỏ thành công nhưng thông báo lỗi
+
+- **Feature:** Chi tiết sản phẩm, nút "Add to cart"
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở trang chủ, bấm sản phẩm **Combination Pliers**.
+  2. Giữ số lượng 1, bấm **Add to cart**.
+  3. Nhìn thông báo bật lên ở góc phải trên.
+- **Expected:** thông báo `Product added to shopping cart.`
+- **Actual:** thông báo đỏ `Oeps, something went wrong.`, trong khi biểu tượng giỏ vẫn tăng lên 1 (hàng đã vào giỏ). Người mua tưởng thất bại và bấm thêm lần nữa.
+- **Detected by:** `tests/ui/test_product.py::test_product_add_to_cart_shows_success_message`
+- **Evidence:** `docs/screenshots/BUG-001.png`, trace trong artifact `report-buggy`
+- **Notes:** test chỉ kiểm "có thông báo hiện ra" (`to_be_visible`) sẽ vẫn xanh vì thông báo lỗi cũng hiện ra. Phải kiểm đúng nội dung (`to_have_text`) mới bắt được.
+
+![BUG-001](screenshots/BUG-001.png)
+
+## BUG-002 - Tiền của dòng hàng hiện $00.00
+
+- **Feature:** Giỏ hàng
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở **Claw Hammer** (đơn giá `$11.48`).
+  2. Đặt số lượng **2**, bấm **Add to cart**.
+  3. Bấm biểu tượng giỏ hàng.
+- **Expected:** cột Total của dòng là `$22.96` (11.48 x 2).
+- **Actual:** dòng hiện `$00.00`, còn tổng giỏ ở dưới lại là `$22.96`. Output của test: `unit 11.48, lines [0.0]`.
+- **Detected by:** `tests/ui/test_cart.py::test_cart_line_price_equals_unit_price_times_quantity`
+- **Evidence:** `docs/screenshots/BUG-002.png`, trace trong artifact `report-buggy`
+- **Notes:** 2 kịch bản BDD `tests/bdd/test_shopping_bdd.py` (Combination Pliers x2: `unit 14.15, lines [0.0]`; Claw Hammer x3: `unit 11.48, lines [0.0]`) đỏ cùng lý do. Tính 1 lỗi. Test chỉ kiểm tổng giỏ `> 0` sẽ bỏ sót lỗi này.
+
+![BUG-002](screenshots/BUG-002.png)
+
+## BUG-003 - Tìm không ra nhưng thiếu câu thông báo
+
+- **Feature:** Tìm kiếm sản phẩm
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở trang chủ.
+  2. Gõ `zzz-no-such-tool` vào ô tìm kiếm, bấm nút tìm.
+  3. Nhìn vùng danh sách sản phẩm.
+- **Expected:** vùng danh sách hiện câu `There are no products found.`
+- **Actual:** vùng danh sách trống trơn, không có câu thông báo nào (Playwright báo `element(s) not found` cho `data-test="no-results"`).
+- **Detected by:** `tests/ui/test_search.py::test_search_unknown_keyword_shows_no_results_message`
+- **Evidence:** `docs/screenshots/BUG-003.png`, trace trong artifact `report-buggy`
+- **Notes:** `tests/ui/test_network.py::test_home_with_empty_product_list_shows_no_results` (giả lập API trả danh sách rỗng) đỏ cùng lý do. Tính 1 lỗi.
+
+![BUG-003](screenshots/BUG-003.png)
+
+## BUG-004 - Form đăng nhập trống báo sai lỗi
+
+- **Feature:** Đăng nhập
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Bấm **Sign in**.
+  2. Để trống cả Email và Password.
+  3. Bấm **Login**.
+- **Expected:** dưới ô Email hiện `Email is required`, dưới ô Password hiện `Password is required`.
+- **Actual:** chỉ hiện một khung lỗi chung `Invalid email or password`; hai ô không có thông báo bắt buộc.
+- **Detected by:** `tests/ui/test_auth.py::test_login_empty_form_shows_required_errors`
+- **Evidence:** `docs/screenshots/BUG-004.png`, trace trong artifact `report-buggy`
+- **Notes:** không có test khác đỏ vì lỗi này.
+
+![BUG-004](screenshots/BUG-004.png)
+
+## BUG-005 - Nhãn menu và nút tìm kiếm sai chính tả
+
+- **Feature:** Điều hướng (thanh menu, nút tìm kiếm)
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở trang chủ (tiếng Anh, mặc định).
+  2. Đọc chữ của link liên hệ trên menu và chữ trên nút tìm kiếm.
+- **Expected:** `Contact` và `Search`.
+- **Actual:** `Contakt` và `Serch`. Output của test: `Actual value: Contakt`.
+- **Detected by:** `tests/ui/test_navigation.py::test_header_labels_are_spelled_correctly`
+- **Evidence:** `docs/screenshots/BUG-005.png`, trace trong artifact `report-buggy`
+- **Notes:** hai nhãn sai trong cùng một test, tính 1 lỗi.
+
+![BUG-005](screenshots/BUG-005.png)
+
+## BUG-006 - API tìm kiếm trả sản phẩm không khớp từ khoá
+
+- **Feature:** API `GET /products/search`
+- **Environment:** https://api-with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở https://api-with-bugs.practicesoftwaretesting.com/products/search?q=wrench
+  2. Đọc trường `name` của từng phần tử trong `data`.
+- **Expected:** mọi tên đều chứa `wrench` (như PROD: https://api.practicesoftwaretesting.com/products/search?q=wrench).
+- **Actual:** trả về `['Adjustable Wrench', 'Angled Spanner', 'Phillips Screwdriver', 'Circular Saw']`: 3 trong 4 sản phẩm không phải cờ lê.
+- **Detected by:** `tests/api/test_products_api.py::test_search_api_returns_only_matching_names[wrench]`
+- **Evidence:** `docs/screenshots/BUG-006.png` (đoạn lỗi trong `report-buggy.html`; test API không có ảnh trang)
+- **Notes:** 3 từ khoá khác trong `data/search_keywords.json` (pliers, hammer, saw) vẫn xanh.
+
+![BUG-006](screenshots/BUG-006.png)
+
+## BUG-007 - Lọc giá tối đa 20 vẫn hiện sản phẩm $48.41
+
+- **Feature:** Bộ lọc giá (thanh trượt Price Range)
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Mở trang chủ.
+  2. Bấm vào nút tròn bên phải của thanh **Price Range**, nhấn phím **Page Down** 4 lần (100 → 20). Chờ danh sách tải lại.
+  3. Đọc giá các sản phẩm.
+- **Expected:** mọi giá đều `<= $20`.
+- **Actual:** thanh trượt ghi `1 - 20` nhưng danh sách vẫn có **Bolt Cutters $48.41**. Output: `[14.15, 12.01, 48.41, 14.24, 9.17, 13.41, ...]`.
+- **Detected by:** `tests/ui/test_filter.py::test_price_slider_max_20_shows_only_products_up_to_20`
+- **Evidence:** `docs/screenshots/BUG-007.png`, trace trong artifact `report-buggy`
+- **Notes:** test chờ danh sách khớp đúng phản hồi API cuối cùng rồi mới so giá, nên không phải đọc nhầm danh sách cũ.
+
+![BUG-007](screenshots/BUG-007.png)
+
+## BUG-008 - API đăng ký trả về mật khẩu đã băm
+
+- **Feature:** API `POST /users/register` (bảo mật)
+- **Environment:** https://api-with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Gửi `POST /users/register` với một email mới và mật khẩu mạnh (đủ các trường bắt buộc).
+  2. Đọc JSON phản hồi (mã 201).
+- **Expected:** phản hồi **không** có khoá `password` (PROD không trả).
+- **Actual:** phản hồi có `"password": "d0d1da9f85cc...b7f"` (chuỗi băm). Lộ dữ liệu nhạy cảm cho bất kỳ ai đọc phản hồi.
+- **Detected by:** `tests/api/test_users_api.py::test_register_response_does_not_expose_password`
+- **Evidence:** `docs/screenshots/BUG-008.png` (đoạn lỗi trong `report-buggy.html`)
+- **Notes:** không có test khác đỏ vì lỗi này.
+
+![BUG-008](screenshots/BUG-008.png)
+
+## BUG-009 - Đã chọn Subject vẫn báo "Subject is required"
+
+- **Feature:** Form liên hệ (Contact)
+- **Environment:** https://with-bugs.practicesoftwaretesting.com (xanh trên PROD)
+- **Steps to reproduce:**
+  1. Bấm **Contakt** trên menu.
+  2. Điền First name `QA`, Last name `Bot`, Email `qa@example.com`, chọn Subject **Webmaster**, Message dài hơn 50 ký tự.
+  3. Bấm **Send**.
+- **Expected:** form không báo lỗi ở ô Subject (PROD chấp nhận Subject đã chọn).
+- **Actual:** ô Subject vẫn hiển thị **Webmaster** nhưng bên dưới báo `Subject is required`; không gửi được form. Thử thêm "Customer service" và "Return": cùng kết quả. Output của test: `Actual value: ['Subject is required']`.
+- **Detected by:** `tests/ui/test_contact_account.py::test_contact_attachment_with_content_is_rejected`
+- **Evidence:** `docs/screenshots/BUG-009.png`, trace trong artifact `report-buggy`
+- **Notes:** test này đính kèm tệp có nội dung và mong đợi **đúng một** lỗi `File should be empty.`. Vì kiểm "đúng danh sách lỗi" (`to_have_text([...])`) chứ không chỉ "có chứa", nên bắt được lỗi Subject. Ảnh BUG-009 chụp lại bằng tay, không đính kèm tệp, để chứng minh lỗi Subject không phụ thuộc tệp.
+
+![BUG-009](screenshots/BUG-009.png)
+
+---
+
+## Không tính (đã phân loại)
+
+| Test đỏ | Cột | Vì sao không tính |
+|---|---|---|
+| `tests/api/test_carts_api.py::test_cart_add_product_quantity_two_is_stored` (ERROR, 404 ở fixture `new_cart`) | Khác môi trường | BUGGY không có API `POST /carts` (`{"message":"Resource not found"}`). Đề mục 2 đã nêu |
+| `tests/ui/test_contact_account.py::test_account_logged_in_user_sees_own_name` | Khác môi trường | BUGGY lưu token ở sessionStorage; `storage_state` chỉ lưu cookie và localStorage, nên mở trang tài khoản thì bị đưa về Login |
+| `tests/ui/test_cart.py::test_cart_continue_shopping_returns_to_product_list` | Khác phiên bản | Giỏ hàng BUGGY không có nút "Continue Shopping" (chỉ có "Proceed to checkout"). Đây là khác giao diện giữa hai phiên bản, không phải hệ thống làm sai |
+| `tests/api/test_users_api.py::test_register_leaked_password_is_rejected` (201 thay vì 422) | Khác phiên bản | Bản BUGGY dùng API đăng ký cũ (địa chỉ dạng phẳng); quy tắc chặn mật khẩu từng bị lộ có thể chưa có ở bản này. Nhóm không chắc đây là lỗi hay chưa có tính năng, nên không tính |
+| Bất kỳ test nào đỏ với `Page.goto: Timeout` | Site chậm | Chạy lại thì xanh. Lượt chạy ngày 07/12 không gặp |
+
+Test giữ xanh trên BUGGY dù có kiểm kỹ, ví dụ `test_catalogue_next_page_shows_other_products`: phân trang BUGGY vẫn chạy đúng, chỉ nút "Next" thiếu `data-test`. Page object dùng `get_by_test_id(...).or_(CSS)` nên test không đỏ oan.
