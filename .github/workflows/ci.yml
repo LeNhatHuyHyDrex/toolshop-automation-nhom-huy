@@ -11,15 +11,15 @@ env:
   # behind Cloudflare, which blocks browsers running on GitHub's servers.
   BASE_URL: http://localhost:4200
   API_URL: http://localhost:8091
-  GITHUB_API_URL: https://api.github.com
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # GitHub gives every workflow this token
 
 jobs:
   test:
     name: test (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: Playwright 1.64 supports it. ubuntu-latest moved to 26.04,
+    # where installing the browsers' system libraries got stuck.
+    runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false   # one browser failing must not cancel the other two
+      fail-fast: false            # one browser failing must not cancel the other two
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
@@ -29,47 +29,30 @@ jobs:
         run: docker compose -f toolshop/docker-compose.yml up -d   # the UI compiles while we install
 
       - uses: actions/setup-python@v5
-        if: matrix.browser != 'webkit'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
-        if: matrix.browser != 'webkit'
         run: pip install -r requirements.txt
 
       - name: Install browser
-        if: matrix.browser != 'webkit'
         run: playwright install --with-deps ${{ matrix.browser }}
-
-      - name: Pull Playwright image for WebKit
-        if: matrix.browser == 'webkit'
-        timeout-minutes: 8
-        # The official image supplies WebKit and its OS libraries without fetching them via apt on every run.
-        run: docker pull mcr.microsoft.com/playwright/python:v1.64.1-noble
 
       - name: Wait for Toolshop and load seed data
         run: bash toolshop/start.sh
 
       - name: Run tests
-        env:
-          BROWSER: ${{ matrix.browser }}
-        run: |
-          args=(--browser "$BROWSER" -n 2 --reruns 1
-            --tracing retain-on-failure --screenshot only-on-failure
-            --html=report.html --self-contained-html)
-          if [[ "$BROWSER" == webkit ]]; then
-            docker run --rm --init --network host \
-              -e BASE_URL -e API_URL -e GITHUB_API_URL -e GITHUB_TOKEN \
-              -v "$PWD:/work" -w /work mcr.microsoft.com/playwright/python:v1.64.1-noble \
-              bash -ec 'python -m pip install -r requirements.txt && pytest "$@"' bash "${args[@]}"
-          else
-            pytest "${args[@]}"
-          fi
+        # -n 2: a GitHub runner has 2 CPU cores. --reruns 1: one retry for a network hiccup only.
+        run: >
+          pytest --browser ${{ matrix.browser }}
+          -n 2 --reruns 1
+          --tracing retain-on-failure --screenshot only-on-failure
+          --html=report.html --self-contained-html
 
       - name: Upload report and traces
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always()              # upload even when tests fail: that is when we need the report
         with:
           name: report-${{ matrix.browser }}
           path: |
@@ -79,11 +62,11 @@ jobs:
 
   buggy:
     name: regression on BUGGY (expected to fail)
-    runs-on: ubuntu-latest
-    continue-on-error: true
+    runs-on: ubuntu-24.04
+    continue-on-error: true       # BUGGY has real defects, this job is expected to be red
     env:
-      SPRINT: sprint5-with-bugs
-      ROUTE_PREFIX: '/#'
+      SPRINT: sprint5-with-bugs   # toolshop/docker-compose.yml starts the BUGGY version
+      ROUTE_PREFIX: /#            # BUGGY uses hash routes: /#/auth/login
     steps:
       - uses: actions/checkout@v4
 
@@ -105,7 +88,8 @@ jobs:
         run: bash toolshop/start.sh
 
       - name: Run the unchanged suite against BUGGY
-        run: >-
+        # No --reruns: a real defect does not go away when the test runs again.
+        run: >
           pytest --browser chromium -n 2
           --tracing retain-on-failure --screenshot only-on-failure
           --html=report-buggy.html --self-contained-html

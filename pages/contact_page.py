@@ -16,7 +16,6 @@ class ContactPage(BasePage):
         self.success = page.get_by_role("alert")
         self.errors = page.locator("[data-test$='-error']")
         self.subject_error = page.get_by_test_id("subject-error")
-        self.attachment_error = page.get_by_test_id("attachment-error")
 
     def fill_form(self, first: str, last: str, email: str, subject: str, message: str):
         self.first_name.fill(first)
