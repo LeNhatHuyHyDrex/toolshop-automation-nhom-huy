@@ -1,4 +1,4 @@
-"""Shared fixtures for the Toolshop practice repo.
+"""Shared fixtures for the group's Toolshop test suite.
 
 - URLs come from BASE_URL and API_URL (never hard-coded in tests).
 - data-test is the test id attribute on Toolshop.
@@ -11,12 +11,13 @@ import secrets
 import string
 import uuid
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import APIRequestContext, Playwright, expect
 
 from pages.base_page import BasePage
+from pages.login_page import LoginPage
+
 
 def _load_dotenv(path: Path = Path(__file__).with_name(".env")) -> None:
     """Read KEY=VALUE lines from .env. Variables already set in the shell win."""
@@ -50,14 +51,6 @@ def api_url() -> str:
     return _require_env("API_URL")
 
 
-@pytest.fixture
-def private_toolshop(base_url: str, api_url: str):
-    """Restrict contact submissions to a private loopback instance."""
-    for url in (base_url, api_url):
-        if urlsplit(url).hostname not in {"localhost", "127.0.0.1", "::1"}:
-            pytest.skip("Contact submissions require a private local Toolshop")
-
-
 @pytest.fixture(scope="session", autouse=True)
 def configure_playwright(playwright: Playwright):
     playwright.selectors.set_test_id_attribute("data-test")
@@ -73,22 +66,6 @@ def api(playwright: Playwright, api_url: str) -> APIRequestContext:
         base_url=api_url,
         extra_http_headers={"Accept": "application/json"},
     )
-    yield context
-    context.dispose()
-
-
-@pytest.fixture(scope="session")
-def github(playwright: Playwright) -> APIRequestContext:
-    """GitHub REST API client (buoi 2, syllabus 6.2).
-
-    Without a token GitHub allows 60 requests per hour per IP address: a whole class behind one
-    network uses that up in minutes. Put a personal token in .env as GITHUB_TOKEN (5000 per hour).
-    """
-    headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    token = os.getenv("GITHUB_TOKEN", "").strip()
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    context = playwright.request.new_context(base_url=_require_env("GITHUB_API_URL"), extra_http_headers=headers)
     yield context
     context.dispose()
 
@@ -149,10 +126,7 @@ def auth_state(browser, base_url: str, test_user: dict, tmp_path_factory) -> str
     path = tmp_path_factory.mktemp("auth") / "state.json"
     context = browser.new_context(base_url=base_url)
     page = context.new_page()
-    page.goto(BasePage.route_prefix + "/auth/login")
-    page.get_by_test_id("email").fill(test_user["email"])
-    page.get_by_test_id("password").fill(test_user["password"])
-    page.get_by_test_id("login-submit").click()
+    LoginPage(page).open().login(test_user["email"], test_user["password"])
     expect(page).to_have_url(re.compile(r"/account$"))
     context.storage_state(path=str(path))
     context.close()
