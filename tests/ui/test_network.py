@@ -1,4 +1,4 @@
-"""Route interception and network mocking tests for Toolshop.
+"""UI - route and mocking: block images, fake an empty list, fake a server error (spec 3.6).
 
 Run:  pytest tests/ui/test_network.py -v
 """
@@ -8,11 +8,10 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from pages.home_page import HomePage
+from pages.home_page import PRODUCT_LIST, HomePage
 
-pytestmark = pytest.mark.ui
+pytestmark = [pytest.mark.ui, pytest.mark.regression]
 
-PRODUCT_LIST = re.compile(r"/products(\?.*)?$")
 EMPTY_PAGE = {
     "current_page": 1,
     "data": [],

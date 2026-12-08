@@ -1,4 +1,4 @@
-"""API tests for products: pagination, schema contract, search and 4xx status codes.
+"""API - products: health check, JSON contract, data-driven search, 4xx codes (spec 3.5).
 
 Run:  pytest tests/api/test_products_api.py -v
 """
@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.api
+pytestmark = [pytest.mark.api, pytest.mark.regression]
 
 DATA_FILE = Path(__file__).parents[2] / "data" / "search_keywords.json"
 KEYWORDS = json.loads(DATA_FILE.read_text(encoding="utf-8"))
 
 
 @pytest.mark.smoke
-def test_status_returns_toolshop(api):
+def test_status_endpoint_returns_toolshop(api):
     """Goal: API service health check.
     Precondition: none.
     Expected: 200 status code and app_name 'Toolshop'."""

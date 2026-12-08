@@ -1,15 +1,15 @@
-"""API tests for shopping cart: cart creation, adding items, and retrieving cart state.
+"""API - shopping cart: create a cart (POST), add an item, read it back (GET) (spec 3.5).
 
 Run:  pytest tests/api/test_carts_api.py -v
 """
 import pytest
 
-pytestmark = pytest.mark.api
+pytestmark = [pytest.mark.api, pytest.mark.regression]
 
 
 @pytest.fixture
 def new_cart(api):
-    """Create a fresh cart for testing."""
+    """A new empty cart for one test (scope function: every test gets its own cart)."""
     response = api.post("/carts")
     assert response.status == 201, response.text()
     return response.json()["id"]
