@@ -1,6 +1,6 @@
 # Toolshop Automation - nhóm Huy
 
-[![CI](https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy/actions/workflows/ci.yml)
+[![CI](https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake/actions/workflows/ci.yml)
 
 Bộ kiểm thử tự động cho website bán dụng cụ **Toolshop** (practicesoftwaretesting.com), viết bằng **Python + Pytest + Playwright**. Bộ test gồm: Page Object Model, 19 test giao diện, 3 test chặn/giả lập mạng, 10 test API, 1 luồng BDD 2 kịch bản (tổng 39 lượt chạy khi tính `parametrize`), CI chạy 3 trình duyệt, và một job chạy nguyên bộ test trên bản **BUGGY** để bắt lỗi thật ([BUG_REPORT](docs/BUG_REPORT.md): 9 lỗi).
 
@@ -21,8 +21,8 @@ Cần: Python 3.12, Git. Lệnh dưới chạy ở thư mục gốc repo.
 **Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy.git
-cd toolshop-automation-nhom-huy
+git clone https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake.git
+cd toolshop-automation-snake
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -33,8 +33,8 @@ Copy-Item .env.example .env
 **macOS / Linux**
 
 ```bash
-git clone https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy.git
-cd toolshop-automation-nhom-huy
+git clone https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake.git
+cd toolshop-automation-snake
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -150,7 +150,7 @@ Kết quả và 9 lỗi thật có bước tái hiện, ảnh, trace: **[docs/BU
 
 | Test / việc | Công cụ | AI viết gì | Sai ở đâu | Nhóm sửa thành | Commit |
 |---|---|---|---|---|---|
-| `test_contact_without_subject_shows_error` | Codex | Mở Contact, bấm Send, kiểm lỗi **đầu tiên** hiện ra | Lỗi đầu tiên có thể là của ô khác: Subject không báo lỗi test vẫn xanh | Thêm locator `subject_error` vào `ContactPage`, kiểm đúng `to_have_text("Subject is required")` | [1436b1c](https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy/commit/1436b1c) (AI draft), [02e3eb3](https://github.com/LeNhatHuyHyDrex/toolshop-automation-nhom-huy/commit/02e3eb3) (sửa) |
+| `test_contact_without_subject_shows_error` | Codex | Mở Contact, bấm Send, kiểm lỗi **đầu tiên** hiện ra | Lỗi đầu tiên có thể là của ô khác: Subject không báo lỗi test vẫn xanh | Thêm locator `subject_error` vào `ContactPage`, kiểm đúng `to_have_text("Subject is required")` | [1436b1c](https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake/commit/1436b1c) (AI draft), [02e3eb3](https://github.com/LeNhatHuyHyDrex/toolshop-automation-snake/commit/02e3eb3) (sửa) |
 | Chạy bộ test trên BUGGY | Claude Code | Chạy BUGGY trong Git Bash với `ROUTE_PREFIX=/#` | Git Bash đổi `/#` thành `C:/Program Files/Git/#`: 27 test đỏ vì timeout, không phải lỗi thật | Đọc lỗi (`Timeout ... waiting for event "response"`), chạy lại bằng PowerShell: còn 16 test đỏ đúng. Ghi cảnh báo vào mục 2 | - |
 | Ảnh bằng chứng BUG-001 | Claude Code | Chụp màn hình ngay khi thông báo vừa xuất hiện | Thông báo đang hiện dần (trong suốt), ảnh không thấy chữ | Chờ thông báo hiện hẳn rồi mới chụp | - |
 
